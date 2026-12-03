@@ -90,6 +90,7 @@ The Spring Data OpenSearch follows the release model of the Spring Data Elastics
 
 | Spring Data Release Train | Spring Data OpenSearch | Spring Data Elasticsearch | OpenSearch Server | OpenSearch Client   | Spring Framework | Spring Boot     | JDK    |
 |---------------------------|------------------------|----------------------------|-------------------|---------------------|------------------|----------------|-----------------------|
+| 2026.1                    | 3.2.x                  | 6.2.x                      | 2.x / 3.x         | 3.0.x and above     | 7.1.x            | 4.2.x          | 21+                   |
 | 2026.0                    | 3.1.x                  | 6.1.x                      | 2.x / 3.x         | 3.0.x and above     | 7.0.x            | 4.1.x          | 21+                   |
 | 2025.1                    | 3.0.x                  | 6.0.x                      | 2.x / 3.x         | 3.0.x and above     | 7.0.x            | 4.0.x          | 21+                   |
 | 2025.0                    | 2.0.x                  | 5.5.x                      | 2.x / 3.x         | 3.0.x and above     | 6.2.x            | 3.5.x          | 21+                   |
@@ -115,7 +116,7 @@ By default, the `RestHighLevelCLient` is configured as the means to communicate 
 <dependency>
 	<groupId>org.opensearch.client</groupId>
 	<artifactId>spring-data-opensearch</artifactId>
-	<version>3.1.5</version>
+	<version>3.2.0</version>
 </dependency>
 ```
 
@@ -125,7 +126,7 @@ To use Spring Boot 3.x auto configuration support:
 <dependency>
 	<groupId>org.opensearch.client</groupId>
 	<artifactId>spring-data-opensearch-starter</artifactId>
-	<version>3.1.5</version>
+	<version>3.2.0</version>
 </dependency>
 ```
 
@@ -135,7 +136,7 @@ To use Spring Boot 3.x auto configuration support for testing:
 <dependency>
 	<groupId>org.opensearch.client</groupId>
 	<artifactId>spring-data-opensearch-test-autoconfigure</artifactId>
-	<version>3.1.5</version>
+	<version>3.2.0</version>
 	<scope>test</scope>
 </dependency>
 ```
@@ -148,7 +149,7 @@ To switch over to `OpenSearchClient`, the `opensearch-rest-high-level-client` de
 <dependency>
 	<groupId>org.opensearch.client</groupId>
 	<artifactId>spring-data-opensearch</artifactId>
-	<version>3.1.5</version>
+	<version>3.2.0</version>
 	<exclusions>
 		<exclusion>
 			<groupId>org.opensearch.client</groupId>
@@ -160,7 +161,7 @@ To switch over to `OpenSearchClient`, the `opensearch-rest-high-level-client` de
 <dependency>
 	<groupId>org.opensearch.client</groupId>
 	<artifactId>opensearch-java</artifactId>
-	<version>3.1.5</version>
+	<version>3.2.0</version>
 </dependency>
 ```
 
@@ -170,7 +171,7 @@ To use Spring Boot 3.x auto configuration support:
 <dependency>
 	<groupId>org.opensearch.client</groupId>
 	<artifactId>spring-data-opensearch-starter</artifactId>
-	<version>3.1.5</version>
+	<version>3.2.0</version>
 	<exclusions>
 		<exclusion>
 			<groupId>org.opensearch.client</groupId>
@@ -182,7 +183,7 @@ To use Spring Boot 3.x auto configuration support:
 <dependency>
 	<groupId>org.opensearch.client</groupId>
 	<artifactId>opensearch-java</artifactId>
-	<version>3.1.5</version>
+	<version>3.2.0</version>
 </dependency>
 ```
 
@@ -192,7 +193,7 @@ To use Spring Boot 3.x auto configuration support for testing:
 <dependency>
 	<groupId>org.opensearch.client</groupId>
 	<artifactId>spring-data-opensearch-test-autoconfigure</artifactId>
-	<version>3.1.5</version>
+	<version>3.2.0</version>
 	<scope>test</scope>
 	<exclusions>
 		<exclusion>
@@ -205,8 +206,57 @@ To use Spring Boot 3.x auto configuration support for testing:
 <dependency>
 	<groupId>org.opensearch.client</groupId>
 	<artifactId>opensearch-java</artifactId>
-	<version>3.1.5</version>
+	<version>3.2.0</version>
 </dependency>
+```
+
+## Getting Started
+
+Here is a quick teaser of an application using Spring Data Repositories in Java:
+
+```java
+public interface PersonRepository extends CrudRepository<Person, Long> {
+
+  List<Person> findByLastname(String lastname);
+
+  List<Person> findByFirstnameLike(String firstname);
+}
+```
+
+```java
+@Service
+public class MyService {
+
+  private final PersonRepository repository;
+
+  public MyService(PersonRepository repository) {
+    this.repository = repository;
+  }
+
+  public void doWork() {
+
+    repository.deleteAll();
+
+    Person person = new Person();
+    person.setFirstname("Oliver");
+    person.setLastname("Gierke");
+    repository.save(person);
+
+    List<Person> lastNameResults = repository.findByLastname("Gierke");
+    List<Person> firstNameResults = repository.findByFirstnameLike("Oli");
+ }
+}
+```
+
+Or, using the reactive Spring Data Repositories:
+
+```java
+public interface PersonRepository extends ReactiveCrudRepository<Person, Long> {
+
+  Flux<Person> findByLastname(String lastname);
+
+  Flux<Person> findByFirstnameLike(String firstname);
+}
 ```
 
 ### Bulk ingester
@@ -265,54 +315,36 @@ The observation stops after the listener completes.
 Request failures record the translated exception.
 Item failures remain in the results and do not mark the request observation as failed.
 
-## Getting Started
+## Size-limited bulk requests
 
-Here is a quick teaser of an application using Spring Data Repositories in Java:
-
-```java
-public interface PersonRepository extends CrudRepository<Person, Long> {
-
-  List<Person> findByLastname(String lastname);
-
-  List<Person> findByFirstnameLike(String firstname);
-}
-```
+With `opensearch-java`, bulk index and update calls can split their operations into several requests.
+Set a maximum operation count, a maximum serialized size in bytes, or both:
 
 ```java
-@Service
-public class MyService {
+final var options = BulkOptions.builder()
+    .withMaxOperations(1000)
+    .withMaxSize(5 * 1024 * 1024L)
+    .build();
 
-  private final PersonRepository repository;
-
-  public MyService(PersonRepository repository) {
-    this.repository = repository;
-  }
-
-  public void doWork() {
-
-    repository.deleteAll();
-
-    Person person = new Person();
-    person.setFirstname("Oliver");
-    person.setLastname("Gierke");
-    repository.save(person);
-
-    List<Person> lastNameResults = repository.findByLastname("Gierke");
-    List<Person> firstNameResults = repository.findByFirstnameLike("Oli");
- }
-}
+operations.bulkIndex(queries, options, index);
 ```
 
-Or, using the reactive Spring Data Repositories:
+Both limits are unset by default.
+Requests preserve the operation order and run one after another.
+The byte limit includes each operation's metadata and line separators.
+An operation that exceeds the byte limit on its own goes into a separate request.
+Only the last request applies the refresh policy.
 
-```java
-public interface PersonRepository extends ReactiveCrudRepository<Person, Long> {
+Set template defaults with `OpenSearchTemplate.setBulkOptions(options)` or `ReactiveOpenSearchTemplate.setBulkOptions(options)`.
+In configuration subclasses, override `bulkOptions()` instead.
+Each limit from the template applies when the call does not set that limit.
+These defaults also apply to `save(Iterable)`, repository `saveAll`, and reactive saves.
+Reactive saves that already buffer by count can split each buffer further.
 
-  Flux<Person> findByLastname(String lastname);
-
-  Flux<Person> findByFirstnameLike(String firstname);
-}
-```
+Item failures from all requests produce one `BulkFailureException` after the last request.
+A request-level failure stops further requests.
+Successful writes are not rolled back.
+The legacy `RestHighLevelClient` does not apply these limits and continues to send one bulk request.
 
 ## Spring AOT Support
 
@@ -458,7 +490,7 @@ See https://docs.spring.io/spring-boot/reference/testing/testcontainers.html#tes
 ```java
 @Container
 @ServiceConnection
-static final OpenSearchContainer<?> container = new OpenSearchContainer<>("opensearchproject/opensearch:3.1.5");
+static final OpenSearchContainer<?> container = new OpenSearchContainer<>("opensearchproject/opensearch:3.2.0");
 ```
 
 So, the client will take values from the `OpenSearchContainer` configuration.
@@ -477,7 +509,7 @@ Add the Apache Maven dependency:
 <dependency>
   <groupId>org.opensearch.client</groupId>
   <artifactId>spring-data-opensearch</artifactId>
-  <version>3.1.5</version>
+  <version>3.2.0</version>
 </dependency>
 ```
 
